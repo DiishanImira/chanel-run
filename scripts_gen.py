@@ -1,0 +1,29 @@
+import os,json,urllib.request,time,sys
+import urllib.request as _u; _o=_u.build_opener(); _o.addheaders=[("User-Agent","chanel-run/1.0")]; _u.install_opener(_o)
+tok=os.environ['REPLICATE_API_TOKEN']
+FACE="https://api.replicate.com/v1/files/ODE4NzI0MzktYmExMi00ZjVkLTlkYmYtZjBjNDgwMWU1YjBj.jpg"
+BODY="https://api.replicate.com/v1/files/NGIxZDhiNDgtNzBlMS00MzQxLWEzOTAtMTc0NjVkOGVjNjUz.jpg"
+FACE2="https://api.replicate.com/v1/files/OWMxZjJkZTUtNjNhMy00ZTg0LThiZWUtODE2MzQ1MmVlOTRl.jpg"
+STREET="https://api.replicate.com/v1/files/MTA0YzA5MGQtZmRkMy00NmU3LTkyYjctMmJiYWRkNzEyZTVj.jpg"
+BASE=("Create a full-body character design of the woman in the reference photos, keeping her exact facial likeness: same face shape, eyes, "
+"eyebrows, nose, smile, warm brown skin, and her voluminous shoulder-length dark tight curls. Style: premium stylized 3D animated-film character "
+"(Pixar / Disney Animation look), appealing and clean, slightly idealized proportions but clearly her, not photoreal. Pose: standing straight facing the camera, "
+"neutral A-pose with arms slightly away from the body, feet shoulder-width apart, full body visible head to toe including shoes, nothing cropped. "
+"Expression: confident knowing half-smile. Plain flat white background, soft even studio lighting, no cast shadow on the background, no text, single character only. ")
+A=BASE+("Outfit: long black wool overcoat worn open over a strapless black mini dress with a green and gold leaf print, thin gold chain necklace, "
+"black pointed-toe stiletto heels with red soles, small black quilted crossbody bag on a gold chain.")
+B=BASE+("Outfit: her street look from the last reference photo: fitted black sleeveless top, chunky cobalt-blue knit scarf looped around her neck, dark slim jeans, "
+"black crossbody bag on a gold chain, red nail polish, and black ankle boots with red soles. No hat, so her curls show.")
+def run(name,prompt,imgs):
+    req=urllib.request.Request("https://api.replicate.com/v1/models/google/nano-banana-pro/predictions",
+        data=json.dumps({"input":{"prompt":prompt,"image_input":imgs,"aspect_ratio":"3:4","output_format":"png","resolution":"2K"}}).encode(),
+        headers={"Authorization":"Bearer "+tok,"Content-Type":"application/json","User-Agent":"chanel-run/1.0"})
+    r=json.load(urllib.request.urlopen(req,timeout=60));pid=r['id']
+    while r['status'] not in('succeeded','failed','canceled'):
+        time.sleep(4);r=json.load(urllib.request.urlopen(urllib.request.Request(f"https://api.replicate.com/v1/predictions/{pid}",headers={"Authorization":"Bearer "+tok,"User-Agent":"chanel-run/1.0"})))
+    if r['status']!='succeeded':print(name,r['status'],r.get('error'));return
+    out=r['output'];url=out if isinstance(out,str) else out[0]
+    urllib.request.urlretrieve(url,f'assets/gen/{name}.png');print(name,'saved')
+which=sys.argv[1]
+if which=='A':run('chanel_A_evening_v1',A,[FACE,FACE2,BODY])
+if which=='B':run('chanel_B_street_v1',B,[FACE,FACE2,BODY,STREET])
