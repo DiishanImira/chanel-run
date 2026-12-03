@@ -114,7 +114,7 @@ function buildingSide(g,side,z,isLangham){
   }
 }
 
-function makeChunk(z,first){
+function makeChunk(z,first,grace=0){
   const g=new THREE.Group();
   const walk=new THREE.Mesh(new THREE.PlaneGeometry(5.6,CHUNK),M(0xa3a3a3));walk.rotation.x=-Math.PI/2;walk.position.set(0,0,z-CHUNK/2);walk.receiveShadow=true;g.add(walk);
   for(let i=0;i<CHUNK/4;i++){const l=box(5.6,.01,.05,M(0x8a8a8a));l.position.set(0,.005,z-i*4);g.add(l);}
@@ -127,7 +127,7 @@ function makeChunk(z,first){
   else {buildingSide(g,-1,z,true);}
   world.add(g);
   const c={g,z,obstacles:[],items:[],taxis:[]};
-  if(!first) populate(c);
+  if(!first) populate(c,grace);
   chunks.push(c);
 }
 
@@ -184,9 +184,9 @@ function makeTaxi(z){
 }
 
 let difficulty=0;
-function populate(c){
+function populate(c,grace=0){
   const z0=c.z;
-  let z=z0-4;
+  let z=z0-4-grace;
   while(z>z0-CHUNK+2){
     const roll=Math.random();
     if(roll<.72){
@@ -231,7 +231,7 @@ function resetWorld(){
   chunks.length=0;difficulty=0;
   Object.assign(state,{running:true,lane:1,x:0,y:0,vy:0,z:0,speed:9,duck:0,score:0,passed:0,items:0,blocks:0,t:0,dead:false});
   makeChunk(6,true);
-  for(let i=1;i<CHUNKS_AHEAD;i++)makeChunk(6-i*CHUNK,false);
+  for(let i=1;i<CHUNKS_AHEAD;i++)makeChunk(6-i*CHUNK,false,i===1?14:0);
   player.position.set(0,0,0);
   hud.classList.remove('hidden');
 }
@@ -323,7 +323,7 @@ function tick(){
   renderer.render(scene,camera);
 }
 // idle scene behind the title screen
-makeChunk(6,true);for(let i=1;i<CHUNKS_AHEAD;i++)makeChunk(6-i*CHUNK,false);
+makeChunk(6,true);for(let i=1;i<CHUNKS_AHEAD;i++)makeChunk(6-i*CHUNK,false,i===1?14:0);
 camera.position.set(0,2.6,5.5);
 tick();
 </script>
