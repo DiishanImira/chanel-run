@@ -14,7 +14,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;
 document.body.appendChild(renderer.domElement);
-const scene=new THREE.Scene();
+const scene=new THREE.Scene();window.__scene=scene;
 const SKY=0xbcd3ea;scene.background=new THREE.Color(SKY);scene.fog=new THREE.Fog(SKY,55,150);
 const camera=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,.1,300);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
@@ -285,7 +285,7 @@ function play(name,{loop=true,fade=.12,speed=1,clamp=false}={}){
 }
 const fbx=new FBXLoader();
 fbx.load('assets/anim/'+ANIMS.run,obj=>{
-  obj.traverse(o=>{if(o.isSkinnedMesh&&!o.material.map){o.material=new THREE.MeshStandardMaterial({map:(()=>{const t=texLoader.load('assets/model/mixamo/PBR_Material.jpeg');t.colorSpace=THREE.SRGBColorSpace;t.flipY=false;return t;})(),roughness:.8});}});
+  obj.traverse(o=>{if(o.isSkinnedMesh){let map=o.material.map;if(!map){map=texLoader.load('assets/model/mixamo/PBR_Material.jpeg');map.flipY=false;}map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;o.material=new THREE.MeshStandardMaterial({map,roughness:.75,metalness:0});}});
   const bb=new THREE.Box3().setFromObject(obj);installHairShader(obj,bb);mountAvatar(obj,bb,1);rigged=true;
   mixer=new THREE.AnimationMixer(obj);
   if(obj.animations[0])clips.run=mixer.clipAction(stripRoot(obj.animations[0]));
@@ -305,10 +305,11 @@ function updateHair(dt,vel,ph,ducking){
 }
 
 // ============ audio (tiny synth, no files) ============
-let AC=null;function audio(){if(!AC){AC=new (window.AudioContext||window.webkitAudioContext)();}if(AC.state==='suspended')AC.resume();return AC;}
-function blip(f=880,d=.12,type='sine',vol=.18){try{const a=audio();const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,a.currentTime);o.frequency.exponentialRampToValueAtTime(f*1.5,a.currentTime+d);g.gain.setValueAtTime(vol,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+d);o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+d);}catch{}}
-function thud(){try{const a=audio();const b=a.createBuffer(1,a.sampleRate*.35,a.sampleRate);const d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,2.5);const s=a.createBufferSource();s.buffer=b;const f=a.createBiquadFilter();f.type='lowpass';f.frequency.value=320;const g=a.createGain();g.gain.value=.7;s.connect(f).connect(g).connect(a.destination);s.start();}catch{}}
-function step(){try{const a=audio();const b=a.createBuffer(1,a.sampleRate*.05,a.sampleRate);const d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length);const s=a.createBufferSource();s.buffer=b;const f=a.createBiquadFilter();f.type='bandpass';f.frequency.value=1800;const g=a.createGain();g.gain.value=.05;s.connect(f).connect(g).connect(a.destination);s.start();}catch{}}
+const MUTE=new URLSearchParams(location.search).has('mute');
+let AC=null;function audio(){if(MUTE)return null;if(!AC){AC=new (window.AudioContext||window.webkitAudioContext)();}if(AC.state==='suspended')AC.resume();return AC;}
+function blip(f=880,d=.12,type='sine',vol=.18){try{const a=audio();if(!a)return;const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,a.currentTime);o.frequency.exponentialRampToValueAtTime(f*1.5,a.currentTime+d);g.gain.setValueAtTime(vol,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+d);o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+d);}catch{}}
+function thud(){try{const a=audio();if(!a)return;const b=a.createBuffer(1,a.sampleRate*.35,a.sampleRate);const d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,2.5);const s=a.createBufferSource();s.buffer=b;const f=a.createBiquadFilter();f.type='lowpass';f.frequency.value=320;const g=a.createGain();g.gain.value=.7;s.connect(f).connect(g).connect(a.destination);s.start();}catch{}}
+function step(){try{const a=audio();if(!a)return;const b=a.createBuffer(1,a.sampleRate*.05,a.sampleRate);const d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length);const s=a.createBufferSource();s.buffer=b;const f=a.createBiquadFilter();f.type='bandpass';f.frequency.value=1800;const g=a.createGain();g.gain.value=.05;s.connect(f).connect(g).connect(a.destination);s.start();}catch{}}
 function honk(){blip(330,.25,'square',.05);setTimeout(()=>blip(330,.3,'square',.05),300);}
 
 // ============ state / input ============
