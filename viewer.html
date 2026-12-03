@@ -1,0 +1,13 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Model viewer</title><style>body{margin:0;background:#dfe5ee}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script></head><body>
+<script type="module">
+import * as THREE from 'three';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+const q=new URLSearchParams(location.search);const src=q.get('m')||'assets/model/chanel_raw.glb';const ang=+(q.get('a')||0);
+const r=new THREE.WebGLRenderer({antialias:true});r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.6;r.setSize(innerWidth,innerHeight);r.setPixelRatio(2);document.body.appendChild(r.domElement);
+const s=new THREE.Scene();s.background=new THREE.Color(0xdfe5ee);const c=new THREE.PerspectiveCamera(35,innerWidth/innerHeight,.01,100);
+s.add(new THREE.HemisphereLight(0xffffff,0x8899aa,2.5));const d=new THREE.DirectionalLight(0xffffff,3);d.position.set(2,4,5);s.add(d);const d2=new THREE.DirectionalLight(0xffffff,1.5);d2.position.set(-3,2,-2);s.add(d2);
+new GLTFLoader().load(src,g=>{const m=g.scene;const b=new THREE.Box3().setFromObject(m);const sz=b.getSize(new THREE.Vector3()),ce=b.getCenter(new THREE.Vector3());
+ m.position.sub(ce);const h=Math.max(sz.x,sz.y,sz.z);m.rotation.y=ang;s.add(m);const z=+(q.get('z')||1.9),fy=+(q.get('fy')||0);c.position.set(0,fy*h,h*z);c.lookAt(0,fy*h,0);const oc=new OrbitControls(c,r.domElement);oc.target.set(0,fy*h,0);oc.update();
+ console.log('size',sz.toArray().map(v=>v.toFixed(2)).join(','),'tris',m.children.length);window.loaded=true;
+ (function loop(){requestAnimationFrame(loop);r.render(s,c)})();});
+</script></body></html>
