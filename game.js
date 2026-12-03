@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
 
 // ============ constants ============
 const LANES=[-1.6,0,1.6];
@@ -254,17 +255,45 @@ function populate(c,grace=0){
 const player=new THREE.Group();scene.add(player);
 const hair={off:new THREE.Vector3(),vel:new THREE.Vector3(),u:{value:new THREE.Vector3()},neck:{value:0},headXZ:{value:new THREE.Vector2()},rad:{value:0.1}};
 let avatar=null,prevVel=new THREE.Vector3(),prevPos=new THREE.Vector3();
+let mixer=null,clips={},current=null,rigged=false;
 const stand=box(.5,1.7,.3,M(0x111));stand.position.y=.85;player.add(stand); // tiny stand-in while the model streams
-new GLTFLoader().load('assets/model/chanel.glb',g=>{
-  const m=g.scene;const bb=new THREE.Box3().setFromObject(m);const sz=bb.getSize(new THREE.Vector3()),ce=bb.getCenter(new THREE.Vector3());
-  const H=sz.y,scale=1.72/H;hair.neck.value=bb.min.y+H*0.78;hair.headXZ.value.set(ce.x,ce.z);hair.rad.value=H*0.055;
-  m.traverse(o=>{if(o.isMesh){o.castShadow=true;o.frustumCulled=false;const mat=o.material;mat.roughness=Math.min(mat.roughness??.8,.8);
-    mat.onBeforeCompile=sh=>{sh.uniforms.uHair=hair.u;sh.uniforms.uNeck=hair.neck;sh.uniforms.uHeadXZ=hair.headXZ;sh.uniforms.uRad=hair.rad;
-      sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform vec3 uHair;uniform float uNeck;uniform vec2 uHeadXZ;uniform float uRad;')
-        .replace('#include <begin_vertex>','#include <begin_vertex>\nfloat hy=smoothstep(uNeck,uNeck+uRad*1.5,position.y);float hr=smoothstep(uRad*1.6,uRad*2.6,length(position.xz-uHeadXZ));float hm=max(hy*hr,hy*smoothstep(uNeck+uRad*4.0,uNeck+uRad*6.0,position.y));transformed+=uHair*hm;');};}});
-  const wrap=new THREE.Group();wrap.add(m);m.position.set(-ce.x,-bb.min.y,-ce.z);wrap.scale.setScalar(scale);wrap.rotation.y=Math.PI;
-  player.remove(stand);player.add(wrap);avatar=wrap;
-},undefined,e=>console.warn('avatar load failed',e));
+function installHairShader(root,bb){
+  const H=bb.max.y-bb.min.y,ce=bb.getCenter(new THREE.Vector3());
+  hair.neck.value=bb.min.y+H*0.78;hair.headXZ.value.set(ce.x,ce.z);hair.rad.value=H*0.055;
+  root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.frustumCulled=false;const mats=Array.isArray(o.material)?o.material:[o.material];
+    mats.forEach(mat=>{mat.roughness=Math.min(mat.roughness??.8,.8);mat.metalness=0;
+      mat.onBeforeCompile=sh=>{sh.uniforms.uHair=hair.u;sh.uniforms.uNeck=hair.neck;sh.uniforms.uHeadXZ=hair.headXZ;sh.uniforms.uRad=hair.rad;
+        sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform vec3 uHair;uniform float uNeck;uniform vec2 uHeadXZ;uniform float uRad;')
+          .replace('#include <begin_vertex>','#include <begin_vertex>\nfloat hy=smoothstep(uNeck,uNeck+uRad*1.5,position.y);float hr=smoothstep(uRad*1.6,uRad*2.6,length(position.xz-uHeadXZ));float hm=max(hy*hr,hy*smoothstep(uNeck+uRad*4.0,uNeck+uRad*6.0,position.y));transformed+=uHair*hm;');};
+      mat.needsUpdate=true;});}});
+}
+function mountAvatar(m,bb,faceZ){
+  const sz=bb.getSize(new THREE.Vector3()),ce=bb.getCenter(new THREE.Vector3());const scale=1.72/sz.y;
+  const wrap=new THREE.Group();wrap.add(m);m.position.set(-ce.x,-bb.min.y,-ce.z);wrap.scale.setScalar(scale);wrap.rotation.y=faceZ>0?Math.PI:0;
+  if(avatar)player.remove(avatar);player.remove(stand);player.add(wrap);avatar=wrap;
+}
+// 1) rigged + animated version (Mixamo FBX). Falls back to the static GLB if the files are not there yet.
+const ANIMS={run:'run.fbx',jump:'jump.fbx',slide:'slide.fbx',stumble:'stumble.fbx',idle:'idle.fbx'};
+function stripRoot(clip){clip.tracks=clip.tracks.filter(t=>!/Hips\.position$/.test(t.name));return clip;}
+function play(name,{loop=true,fade=.12,speed=1,clamp=false}={}){
+  if(!mixer||!clips[name])return null;const a=clips[name];
+  if(current===a&&loop)return a;
+  a.reset();a.setLoop(loop?THREE.LoopRepeat:THREE.LoopOnce,Infinity);a.clampWhenFinished=clamp;a.timeScale=speed;a.enabled=true;
+  if(current&&current!==a){a.crossFadeFrom(current,fade,true);}a.play();current=a;return a;
+}
+const fbx=new FBXLoader();
+fbx.load('assets/anim/'+ANIMS.run,obj=>{
+  obj.traverse(o=>{if(o.isSkinnedMesh&&!o.material.map){o.material=new THREE.MeshStandardMaterial({map:(()=>{const t=texLoader.load('assets/model/mixamo/PBR_Material.jpeg');t.colorSpace=THREE.SRGBColorSpace;t.flipY=false;return t;})(),roughness:.8});}});
+  const bb=new THREE.Box3().setFromObject(obj);installHairShader(obj,bb);mountAvatar(obj,bb,1);rigged=true;
+  mixer=new THREE.AnimationMixer(obj);
+  if(obj.animations[0])clips.run=mixer.clipAction(stripRoot(obj.animations[0]));
+  Object.entries(ANIMS).forEach(([k,f])=>{if(k==='run')return;fbx.load('assets/anim/'+f,a=>{if(a.animations[0])clips[k]=mixer.clipAction(stripRoot(a.animations[0]));if(k==='idle'&&!state.running)play('idle');},undefined,()=>{});});
+  play(state.running?'run':'idle');
+  mixer.addEventListener('finished',e=>{if(state.running&&!state.crashing)play('run',{speed:state.speed/9});});
+},undefined,()=>{
+  // 2) static fallback
+  new GLTFLoader().load('assets/model/chanel.glb',g=>{const m=g.scene;const bb=new THREE.Box3().setFromObject(m);installHairShader(m,bb);mountAvatar(m,bb,1);},undefined,e=>console.warn('avatar load failed',e));
+});
 function updateHair(dt,vel,ph,ducking){
   const dv=vel.clone().sub(prevVel);prevVel.copy(vel);
   const imp=new THREE.Vector3(-dv.x*0.9,-dv.y*0.6,0);imp.y+=Math.sin(ph*2)*0.9*dt*(ducking?0:1);
@@ -308,7 +337,7 @@ function resetWorld(){
 }
 let crashReason='';
 function crash(reason){
-  if(state.crashing)return;state.crashing=1e-4;crashReason=reason;thud();
+  if(state.crashing)return;state.crashing=1e-4;crashReason=reason;thud();if(rigged)play('stumble',{loop:false,clamp:true,fade:.05});
   hair.vel.add(new THREE.Vector3(0,2.5,-4));
 }
 function finish(){
@@ -336,7 +365,14 @@ function tick(){
     const ducking=state.duck>0;const ph=state.t*state.speed*1.6;
     if(state.y<=0&&!ducking){const s=Math.floor(ph/Math.PI);if(s!==state.lastStep){state.lastStep=s;step();}}
     player.position.set(state.x,state.y,state.z);player.rotation.z=(targetX-state.x)*-.25;
-    if(avatar){avatar.rotation.x=ducking?-0.95:-0.14;avatar.position.y=(ducking?-0.38:0)+Math.abs(Math.sin(ph))*.045;avatar.rotation.z=(targetX-state.x)*.15;
+    if(rigged){
+      avatar.rotation.x=-0.06;avatar.position.y=0;avatar.rotation.z=(targetX-state.x)*.15;
+      if(ducking&&clips.slide&&current!==clips.slide)play('slide',{loop:false,clamp:true,speed:1.3});
+      else if(state.y>0.05&&state.vy>0&&clips.jump&&current!==clips.jump)play('jump',{loop:false,clamp:true,speed:1.15});
+      else if(!ducking&&state.y<=0.05&&current!==clips.run&&(!current||!current.isRunning()||current===clips.idle))play('run');
+      if(current===clips.run)current.timeScale=0.75+state.speed/14;
+      mixer.update(dt);
+    } else if(avatar){avatar.rotation.x=ducking?-0.95:-0.14;avatar.position.y=(ducking?-0.38:0)+Math.abs(Math.sin(ph))*.045;avatar.rotation.z=(targetX-state.x)*.15;
       const vel=new THREE.Vector3(state.x,state.y,state.z).sub(prevPos).multiplyScalar(1/Math.max(dt,1e-3));prevPos.set(state.x,state.y,state.z);updateHair(dt,vel,ph,ducking);}
     // recycle / spawn chunks
     while(chunks.length&&chunks[0].z-CHUNK>state.z+10){const c=chunks.shift();world.remove(c.g);[...c.obstacles,...c.items,...c.taxis,...c.cross].forEach(o=>world.remove(o.g));}
@@ -371,11 +407,12 @@ function tick(){
   } else if(state.crashing){
     // 1.1 s crash beat: she stops short, stumbles, camera swings around to her face
     state.crashing+=dt;const k=Math.min(state.crashing/1.1,1);
-    if(avatar){avatar.rotation.x=-0.14-Math.sin(k*Math.PI)*.55;avatar.position.y=-k*.12;}
+    if(rigged){mixer.update(dt);} else if(avatar){avatar.rotation.x=-0.14-Math.sin(k*Math.PI)*.55;avatar.position.y=-k*.12;}
     player.rotation.y=k*.6;camShake=(1-k)*.08;
     const H=avatar?(1.72/avatar.scale.x):1;hair.vel.addScaledVector(hair.off,-90*dt).addScaledVector(hair.vel,-9*dt);hair.off.addScaledVector(hair.vel,dt);hair.u.value.set(-hair.off.x*H,hair.off.y*H,-hair.off.z*H);
-    if(state.crashing>1.1){state.crashing=0;finish();}
+    if(state.crashing>1.1){state.crashing=0;finish();if(rigged)play('idle');}
   }
+  if(!state.running&&rigged&&mixer)mixer.update(dt);
   // camera
   const crashK=state.crashing?Math.min(state.crashing/1.1,1):0;
   const ang=crashK*2.4;

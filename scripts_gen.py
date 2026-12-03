@@ -34,3 +34,7 @@ VIEW=("Same character, same style, same outfit, same lighting and plain white ba
 if which=='L':run('chanel_B_left_v1',VIEW.format(v="exact left side profile (we see her left side, she faces to the left edge of the image)"),[FRONT_B])
 if which=='R':run('chanel_B_right_v1',VIEW.format(v="exact right side profile (we see her right side, she faces to the right edge of the image)"),[FRONT_B])
 if which=='K':run('chanel_B_back_v1',VIEW.format(v="directly behind, her back fully to the camera, back of her curly hair and scarf visible, bag strap across her back"),[FRONT_B])
+TPOSE=("Same character, same stylized 3D animated-film style, same outfit (black sleeveless top, cobalt blue knit scarf, dark slim jeans, black crossbody bag, black ankle boots with red soles), same face and voluminous dark curls, same plain white background and even lighting as the reference. "
+"Now in a strict T-POSE for 3D rigging: standing perfectly upright facing the camera, both arms raised straight out horizontally to the sides at exact shoulder height forming a T, palms facing down, fingers together and straight, "
+"legs straight and spread shoulder-width apart with a clear gap between the thighs, feet flat and pointing forward. Full body head to toe, nothing cropped, centered, single character, no text.")
+if which=='T':run('chanel_B_tpose_v1',TPOSE,[FRONT_B])
