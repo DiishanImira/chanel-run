@@ -21,7 +21,7 @@
   .hidden{display:none}
   .tag{display:inline-block;background:#EB4C8D;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.1em;margin-bottom:14px}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
 <body>
 <div id="hud" class="hidden">
@@ -46,6 +46,7 @@
 
 <script type="module">
 import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 
 // ---------- setup ----------
 const LANES=[-1.6,0,1.6];
@@ -53,7 +54,7 @@ const CHUNK=24, CHUNKS_AHEAD=7;
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.setSize(innerWidth,innerHeight);
-renderer.shadowMap.enabled=true;
+renderer.shadowMap.enabled=true;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
 document.body.appendChild(renderer.domElement);
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x9fb8d8);
@@ -231,6 +232,36 @@ const soleL=box(.16,.02,.3,M(0xdc2626));soleL.position.set(-.12,.0,.04);player.a
 const soleR=box(.16,.02,.3,M(0xdc2626));soleR.position.set(.12,.0,.04);player.add(soleR);
 const pBody=coat;
 
+// ---------- Chanel's real model + hair spring ----------
+const placeholder=[...player.children];
+const hair={off:new THREE.Vector3(),vel:new THREE.Vector3(),u:{value:new THREE.Vector3()},neck:{value:0},headXZ:{value:new THREE.Vector2()},rad:{value:0.1}};
+let avatar=null, prevVel=new THREE.Vector3(), prevPos=new THREE.Vector3();
+new GLTFLoader().load('assets/model/chanel.glb',g=>{
+  const m=g.scene;const bb=new THREE.Box3().setFromObject(m);const sz=bb.getSize(new THREE.Vector3()),ce=bb.getCenter(new THREE.Vector3());
+  const H=sz.y, scale=1.72/H;
+  hair.neck.value=bb.min.y+H*0.78; hair.headXZ.value.set(ce.x,ce.z); hair.rad.value=H*0.055;
+  m.traverse(o=>{if(o.isMesh){o.castShadow=true;o.frustumCulled=false;const mat=o.material;mat.roughness=Math.min(mat.roughness??.8,.85);
+    mat.onBeforeCompile=sh=>{sh.uniforms.uHair=hair.u;sh.uniforms.uNeck=hair.neck;sh.uniforms.uHeadXZ=hair.headXZ;sh.uniforms.uRad=hair.rad;
+      sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform vec3 uHair;uniform float uNeck;uniform vec2 uHeadXZ;uniform float uRad;')
+        .replace('#include <begin_vertex>','#include <begin_vertex>\nfloat hy=smoothstep(uNeck,uNeck+0.08*uRad*18.0,position.y);float hr=smoothstep(uRad*1.6,uRad*2.6,length(position.xz-uHeadXZ));float hm=max(hy*hr,hy*smoothstep(uNeck+uRad*4.0,uNeck+uRad*6.0,position.y));transformed+=uHair*hm;');};
+  }});
+  const wrap=new THREE.Group();wrap.add(m);m.position.set(-ce.x,-bb.min.y,-ce.z);wrap.scale.setScalar(scale);wrap.rotation.y=Math.PI;
+  placeholder.forEach(c=>player.remove(c));player.add(wrap);avatar=wrap;
+},undefined,e=>console.warn('avatar load failed, keeping placeholder',e));
+function updateHair(dt,vel,ph,ducking){
+  // impulse from change in velocity (hair lags behind the head), plus run bounce
+  const dv=vel.clone().sub(prevVel);prevVel.copy(vel);
+  const imp=new THREE.Vector3(-dv.x*0.9,-dv.y*0.6,0);
+  imp.y+=Math.sin(ph*2)*0.9*dt*(ducking?0:1);
+  const k=90,c=9;
+  hair.vel.addScaledVector(hair.off,-k*dt).addScaledVector(hair.vel,-c*dt).add(imp);
+  hair.off.addScaledVector(hair.vel,dt);
+  const max=0.22;if(hair.off.length()>max)hair.off.setLength(max);
+  // model space is mirrored (rotated PI) and scaled: convert world offset to raw model units
+  const H=avatar? (1.72/avatar.scale.x):1;
+  hair.u.value.set(-hair.off.x*H,hair.off.y*H,-hair.off.z*H);
+}
+
 const state={running:false,lane:1,x:0,y:0,vy:0,z:0,speed:9,duck:0,score:0,passed:0,items:0,blocks:0,t:0,dead:false};
 const GRAV=-28, JUMPV=9.5;
 const hud=document.getElementById('hud'),scoreEl=document.getElementById('score'),blocksEl=document.getElementById('blocks');
@@ -294,9 +325,18 @@ function tick(){
     if(state.duck>0)state.duck-=dt;
     player.position.set(state.x,state.y,state.z);
     const ducking=state.duck>0;
-    player.scale.y=ducking?.55:1;player.rotation.z=(targetX-state.x)*-.25;
-    // run cycle
-    const ph=state.t*state.speed*1.6;legL.rotation.x=Math.sin(ph)*.9;legR.rotation.x=-Math.sin(ph)*.9;pBody.position.y=1.0+Math.abs(Math.sin(ph))*.05;
+    const ph=state.t*state.speed*1.6;
+    player.rotation.z=(targetX-state.x)*-.25;
+    if(avatar){
+      player.scale.y=1;
+      avatar.rotation.x=ducking?-0.9:-0.12;avatar.position.y=(ducking?-0.35:0)+Math.abs(Math.sin(ph))*.045;
+      avatar.rotation.z=(targetX-state.x)*.15;
+      const vel=new THREE.Vector3(state.x,state.y,state.z).sub(prevPos).multiplyScalar(1/Math.max(dt,1e-3));prevPos.set(state.x,state.y,state.z);
+      updateHair(dt,vel,ph,ducking);
+    } else {
+      player.scale.y=ducking?.55:1;
+      legL.rotation.x=Math.sin(ph)*.9;legR.rotation.x=-Math.sin(ph)*.9;pBody.position.y=1.0+Math.abs(Math.sin(ph))*.05;
+    }
     // recycle chunks
     while(chunks.length&&chunks[0].z-CHUNK>state.z+8){const c=chunks.shift();world.remove(c.g);[...c.obstacles,...c.items,...c.taxis].forEach(o=>world.remove(o.g));}
     while(chunks.length<CHUNKS_AHEAD){const last=chunks[chunks.length-1];makeChunk(last.z-CHUNK,false);}

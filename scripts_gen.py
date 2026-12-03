@@ -27,3 +27,10 @@ def run(name,prompt,imgs):
 which=sys.argv[1]
 if which=='A':run('chanel_A_evening_v1',A,[FACE,FACE2,BODY])
 if which=='B':run('chanel_B_street_v1',B,[FACE,FACE2,BODY,STREET])
+
+FRONT_B="https://api.replicate.com/v1/files/NzE2MWNjZTktNGVkNy00M2Y0LWI3OTQtMTRmNzU4ZDRkNjli.png"
+VIEW=("Same character, same style, same outfit, same lighting and plain white background as the reference image. Keep the exact A-pose and proportions, "
+"identical scale and framing so the figure is the same height in frame. Show the character from the {v}. Full body head to toe, nothing cropped, single character, no text.")
+if which=='L':run('chanel_B_left_v1',VIEW.format(v="exact left side profile (we see her left side, she faces to the left edge of the image)"),[FRONT_B])
+if which=='R':run('chanel_B_right_v1',VIEW.format(v="exact right side profile (we see her right side, she faces to the right edge of the image)"),[FRONT_B])
+if which=='K':run('chanel_B_back_v1',VIEW.format(v="directly behind, her back fully to the camera, back of her curly hair and scarf visible, bag strap across her back"),[FRONT_B])
