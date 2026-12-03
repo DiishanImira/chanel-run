@@ -51,6 +51,8 @@ function groundPlane(w,d,name,tile,color=0xffffff){const m=new THREE.Mesh(new TH
 const sky=new THREE.Mesh(new THREE.PlaneGeometry(260,146),new THREE.MeshBasicMaterial({map:tex('sky_midtown'),fog:false,depthWrite:false}));
 sky.position.set(4,52,-140);scene.add(sky);
 
+// ground catch-all so no sky shows between blocks
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(400,400),new THREE.MeshStandardMaterial({color:0x6e6a63,roughness:1}));floor.rotation.x=-Math.PI/2;floor.position.y=-.06;floor.receiveShadow=true;scene.add(floor);
 // ============ world ============
 const world=new THREE.Group();scene.add(world);
 const chunks=[];let chunkIndex=0;
@@ -422,7 +424,7 @@ function tick(){
   camera.lookAt(state.x*.5,1.4+crashK*.2,state.z-6+crashK*6);
   sun.position.set(state.x+10,22,state.z+8);sun.target.position.set(state.x,0,state.z-6);
   fill.position.set(state.x+1.5,2.6,state.z+2.2);
-  sky.position.z=state.z-140;
+  sky.position.z=state.z-140;floor.position.z=state.z-120;
   renderer.render(scene,camera);
 }
 makeChunk(6,true);for(let i=1;i<CHUNKS_AHEAD;i++)makeChunk(6-i*CHUNK,false,i===1?12:0);
