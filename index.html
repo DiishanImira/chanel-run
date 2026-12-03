@@ -213,14 +213,23 @@ function populate(c,grace=0){
 
 // ---------- player (placeholder until Chanel's avatar lands) ----------
 const player=new THREE.Group();scene.add(player);
-const pBody=box(.5,.85,.28,M(0x111111));pBody.position.y=1.0;player.add(pBody);
-const pHead=new THREE.Mesh(new THREE.SphereGeometry(.21,16,16),M(0x7a4a2a));pHead.position.y=1.68;pHead.castShadow=true;player.add(pHead);
-const pHair=new THREE.Mesh(new THREE.SphereGeometry(.25,16,16,0,Math.PI*2,0,Math.PI/1.6),M(0x1a1008));pHair.position.y=1.74;player.add(pHair);
-const legL=box(.18,.6,.2,M(0x1f1f1f));legL.position.set(-.13,.3,0);player.add(legL);
-const legR=box(.18,.6,.2,M(0x1f1f1f));legR.position.set(.13,.3,0);player.add(legR);
-const shoeL=box(.18,.08,.3,M(0xdc2626));shoeL.position.set(-.13,.04,.04);player.add(shoeL);
-const shoeR=box(.18,.08,.3,M(0xdc2626));shoeR.position.set(.13,.04,.04);player.add(shoeR);
-const bag=box(.2,.28,.12,M(0xd4a373));bag.position.set(.38,.95,0);player.add(bag);
+const skin=M(0x9c6b45);
+const coat=box(.56,1.05,.32,M(0x0e0e0e,{roughness:.9}));coat.position.y=.95;player.add(coat);
+const dress=box(.4,.3,.2,M(0x2f4a1f));dress.position.set(0,1.25,.07);player.add(dress);
+const neck=new THREE.Mesh(new THREE.TorusGeometry(.12,.015,8,24),M(0xd4af37,{metalness:.9,roughness:.25}));neck.position.set(0,1.42,.12);neck.rotation.x=1.2;player.add(neck);
+const pHead=new THREE.Mesh(new THREE.SphereGeometry(.21,16,16),skin);pHead.position.y=1.68;pHead.castShadow=true;player.add(pHead);
+// curls: a cluster of small spheres around the head
+const hairM=M(0x1a110a,{roughness:1});
+for(let i=0;i<22;i++){const a=i/22*Math.PI*2;const r=.2+Math.random()*.08;const h=new THREE.Mesh(new THREE.SphereGeometry(.09+Math.random()*.05,8,8),hairM);
+  h.position.set(Math.cos(a)*r,1.72+Math.sin(i*1.7)*.1-(i%3)*.08,Math.sin(a)*r*.85-.05);h.castShadow=true;player.add(h);}
+for(let i=0;i<6;i++){const h=new THREE.Mesh(new THREE.SphereGeometry(.1,8,8),hairM);h.position.set(-.25+i*.1,1.9,-.02);player.add(h);}
+const legL=box(.16,.6,.18,skin);legL.position.set(-.12,.3,0);player.add(legL);
+const legR=box(.16,.6,.18,skin);legR.position.set(.12,.3,0);player.add(legR);
+const shoeL=box(.16,.08,.3,M(0x111111));shoeL.position.set(-.12,.04,.04);player.add(shoeL);
+const shoeR=box(.16,.08,.3,M(0x111111));shoeR.position.set(.12,.04,.04);player.add(shoeR);
+const soleL=box(.16,.02,.3,M(0xdc2626));soleL.position.set(-.12,.0,.04);player.add(soleL);
+const soleR=box(.16,.02,.3,M(0xdc2626));soleR.position.set(.12,.0,.04);player.add(soleR);
+const pBody=coat;
 
 const state={running:false,lane:1,x:0,y:0,vy:0,z:0,speed:9,duck:0,score:0,passed:0,items:0,blocks:0,t:0,dead:false};
 const GRAV=-28, JUMPV=9.5;
