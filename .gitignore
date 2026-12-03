@@ -1,3 +1,11 @@
 .DS_Store
 assets/raw/
 .env
+assets/model/chanel_raw.glb
+assets/model/chanel_trellis*
+assets/model/chanel_h21.glb
+assets/model/*.zip
+assets/model/mixamo_t/
+assets/model/mixamo/*.obj
+assets/model/mixamo/*.mtl
+assets/model/mixamo/*.zip
