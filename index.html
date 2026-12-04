@@ -26,6 +26,12 @@
   #start p{opacity:.75}
   #start .btn{background:#111;color:#fff}
   #over b{color:#fff}
+  .label{font-size:12px;letter-spacing:.14em;text-transform:uppercase;opacity:.65;margin-top:14px}
+  .street{font-size:54px;font-weight:800;letter-spacing:-.02em;line-height:1.05;background:#1f7a3a;color:#fff;padding:6px 22px;border-radius:12px;margin:6px 0 2px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+  .along{opacity:.85;margin:4px 0 10px}
+  .scorerow{display:flex;align-items:baseline;gap:8px}
+  .scorerow .big{font-size:40px;margin:0}
+  .pts{opacity:.6;font-size:14px}
   .tag{display:inline-block;background:#EB4C8D;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.1em;margin-bottom:14px}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
@@ -46,12 +52,15 @@
 <div id="over" class="screen hidden">
   <h2 id="overTitle">Momentum lost.</h2>
   <p id="overReason">Stuck behind a slow walker.</p>
-  <div class="big" id="overScore">0</div>
+  <div class="label">You made it to</div>
+  <div class="street" id="overStreet">W 37th St</div>
+  <p id="overAlong" class="along"></p>
+  <div class="scorerow"><span class="big" id="overScore">0</span><span class="pts">pts</span></div>
   <p id="overStats"></p>
   <p id="overBest" style="opacity:.6;font-size:13px"></p>
   <button class="btn" id="againBtn">Walk it off, go again</button>
 </div>
 
-<script type="module" src="game.js?v=4"></script>
+<script type="module" src="game.js?v=5"></script>
 </body>
 </html>

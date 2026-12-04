@@ -343,12 +343,21 @@ function crash(reason){
   if(state.crashing)return;state.crashing=1e-4;crashReason=reason;thud();if(rigged)play('stumble',{loop:false,clamp:true,fade:.05});
   hair.vel.add(new THREE.Vector3(0,2.5,-4));
 }
+function crossingZ(k){return k<=0?0:6-(4*k-3)*CHUNK-XGAP/2;} // z of the k-th cross street (37th = 1)
+function blockProgress(){const n=state.streets;const a=crossingZ(n),b=crossingZ(n+1);return Math.max(0,Math.min(1,(a-state.z)/(a-b)));}
 function finish(){
   state.running=false;$('hud').classList.add('hidden');
-  const total=Math.floor(state.score);let best=0;try{best=Math.max(total,+(localStorage.getItem('chanelrun_best')||0));localStorage.setItem('chanelrun_best',best);}catch{}
-  $('overReason').textContent=crashReason;$('overScore').textContent=total.toLocaleString();
-  $('overStats').innerHTML=`Made it to <b>W ${state.street}${suffix(state.street)} St</b> · ${state.passed} people passed<br>☕ ${state.espresso} &nbsp; 🍕 ${state.pizza} &nbsp; 👠 ${state.heels}`;
-  $('overBest').textContent=`Personal best: ${best.toLocaleString()}`;
+  const total=Math.floor(state.score);let best=0,bestStreet=0;
+  try{best=Math.max(total,+(localStorage.getItem('chanelrun_best')||0));localStorage.setItem('chanelrun_best',best);
+      bestStreet=Math.max(state.street,+(localStorage.getItem('chanelrun_beststreet')||0));localStorage.setItem('chanelrun_beststreet',bestStreet);}catch{}
+  const next=state.street+1,frac=blockProgress();
+  const along=frac>.72?`almost at ${next}${suffix(next)}`:frac>.38?`halfway to ${next}${suffix(next)}`:`just past ${state.street}${suffix(state.street)}`;
+  $('overReason').textContent=crashReason;
+  $('overStreet').textContent=`W ${state.street}${suffix(state.street)} St`;
+  $('overAlong').textContent=`${along} · ${state.streets} block${state.streets===1?'':'s'} up Fifth from the Langham`;
+  $('overScore').textContent=total.toLocaleString();
+  $('overStats').innerHTML=`${state.passed} people passed &nbsp;·&nbsp; ☕ ${state.espresso} &nbsp; 🍕 ${state.pizza} &nbsp; 👠 ${state.heels}`;
+  $('overBest').textContent=`Best: W ${bestStreet}${suffix(bestStreet)} St · ${best.toLocaleString()} pts`;
   $('over').classList.remove('hidden');
 }
 $('startBtn').onclick=()=>{audio();$('start').classList.add('hidden');resetWorld();};
