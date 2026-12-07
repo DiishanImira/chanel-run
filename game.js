@@ -19,7 +19,9 @@ const XGAP=10; // cross-street width
 const START_STREET=37; // Langham sits between 36th & 37th; first cross street is 37th
 
 // ============ renderer / scene ============
-const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
+// Phones render straight to the canvas: the half-float HDR target + bloom chain went black on iOS Safari (and costs memory there).
+const POST=!MOBILE||Q.has('post');
+const renderer=new THREE.WebGLRenderer({antialias:!POST,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio,MOBILE?1.5:2));renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;
@@ -38,12 +40,14 @@ new RGBELoader().load('assets/env/wide_street_01_1k.hdr',hdr=>{
 });
 
 // ============ post-processing (HDR render target + bloom on lights/glass + tone mapping) ============
+let composer=null;if(POST){
 const target=new THREE.WebGLRenderTarget(innerWidth,innerHeight,{type:THREE.HalfFloatType,samples:MOBILE?2:4});
-const composer=new EffectComposer(renderer,target);
+composer=new EffectComposer(renderer,target);
 composer.addPass(new RenderPass(scene,camera));
 const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),MOBILE?.25:.3,.45,1.0);composer.addPass(bloom);
 composer.addPass(new OutputPass());
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);composer.setSize(innerWidth,innerHeight);});
+}
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);if(composer)composer.setSize(innerWidth,innerHeight);});
 
 // ============ textures ============
 const texLoader=new THREE.TextureLoader();
@@ -521,7 +525,7 @@ function tick(){
   sun.position.set(state.x+10,22,state.z+8);sun.target.position.set(state.x,0,state.z-6);
   fill.position.set(state.x+1.5,2.6,state.z+2.2);
   sky.position.z=state.z-140;floor.position.z=state.z-120;
-  composer.render();
+  if(composer)composer.render();else renderer.render(scene,camera);
 }
 // ============ loading gate ============
 // Everything is requested up front; the world is built once it has all arrived (so pedestrians are the rigged ones and nothing pops in),
