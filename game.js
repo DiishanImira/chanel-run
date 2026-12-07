@@ -81,7 +81,10 @@ function groundPlane(w,d,set,tile,o={}){const m=new THREE.Mesh(new THREE.PlaneGe
 // ============ 3D props (Poly Haven photoscans, CC0) ============
 const gltf=new GLTFLoader();
 const PROPS={};// name -> {obj, waiters[]}
-const PROP_SPEC={hydrant:{},trashcan:{},lamp:{},bench:{},coffeecart:{},barrier:{},utilitybox:{},planter:{},trashbag:{},cardboard:{},cementbag:{},wetfloor:{},rat:{},ladder:{},powerbox:{}};
+const PROP_SPEC={hydrant:{},trashcan:{},lamp:{},bench:{},coffeecart:{},barrier:{},utilitybox:{},planter:{},trashbag:{},cardboard:{},cementbag:{},wetfloor:{},rat:{},ladder:{},powerbox:{},taxi:{},bus:{},halalcart:{},hotdogcart:{},newsstand:{},scaffold:{}};
+// AI-generated hero props (Nano Banana render -> Hunyuan3D 2.1) come normalised to ~2 units, centred: scale + lift + facing fix per model
+const GEN={taxi:{s:2.45,y:.35},bus:{s:5.6,y:.26,dy:-.06},halalcart:{s:1.0,y:.99},hotdogcart:{s:1.1,y:1},newsstand:{s:1.05,y:1},scaffold:{s:2.3,y:.7}};
+function genProp(name,parent,x,z,ry=0){const G=GEN[name];return prop(name,parent,x,G.y*G.s+(G.dy||0),z,ry,G.s);}
 for(const name in PROP_SPEC){
   PROPS[name]={obj:null,waiters:[]};
   gltf.load(`assets/props/${name}.glb`,g=>{
@@ -227,6 +230,7 @@ const OB={
   phone:{kind:'full',reason:['A guy stopped dead to answer a text.','A tourist stopped dead for a selfie.']},
   tourists:{kind:'full',wide:true,reason:['Three-wide tourist family. Impassable.']},
   cart:{kind:'full',reason:['Halal cart line. You waited. You never wait.']},
+  hotdog:{kind:'full',reason:['Stopped for a dirty-water dog. Momentum: gone.','Pretzel line. Unforgivable.']},
   newsstand:{kind:'full',reason:['Walked into a newsstand. Literally.']},
   barrier:{kind:'jump',h:.95,reason:['Clipped a construction barrier.']},
   cellar:{kind:'jump',h:.6,reason:['Fell into a sidewalk cellar. Classic.']},
@@ -270,18 +274,14 @@ function makeObstacle(type,lane,z){
   if(type==='oncoming'){o.vz=-(2.5+Math.random()*1.5);o.people.push(person(g,0,{speed:-o.vz}));g.rotation.y=Math.PI;}
   if(type==='phone'){o.people.push(person(g,0,{phone:true,still:true}));}
   if(type==='tourists'){o.people.push(person(g,-.55,{still:true}),person(g,0,{still:true}),person(g,.55,{still:true}));const map=box(.6,.4,.02,M(0xfef3c7));map.position.set(0,1.25,.3);g.add(map);}
-  if(type==='cart'){prop('coffeecart',g,0,0,0,Math.PI/2,1.0);const um=new THREE.Mesh(new THREE.ConeGeometry(.95,.42,10),M(0xe0901a,{roughness:.95}));um.position.y=2.3;um.castShadow=true;g.add(um);const pole=cyl(.025,.025,1.2,M(0x9a9a9a,{metalness:.8,roughness:.3}));pole.position.y=1.6;g.add(pole);
-    const s=new THREE.Mesh(new THREE.PlaneGeometry(1,.3),new THREE.MeshBasicMaterial({map:textTexture('HALAL',"#f59e0b","#111",256,80,56)}));s.position.set(0,1.45,.4);g.add(s);}
-  if(type==='newsstand'){const b=box(1.4,2.1,1.2,M(0x2f6b3a));b.position.y=1.05;g.add(b);const r=box(1.6,.1,1.4,M(0x1f4d28));r.position.y=2.15;g.add(r);
-    const s=new THREE.Mesh(new THREE.PlaneGeometry(1.2,.35),new THREE.MeshBasicMaterial({map:textTexture('NEWS · LOTTO',"#ffd400","#111",512,128,64)}));s.position.set(0,1.85,.61);g.add(s);}
+  if(type==='cart'){genProp('halalcart',g,0,0,0);}
+  if(type==='hotdog'){genProp('hotdogcart',g,0,0,0);}
+  if(type==='newsstand'){genProp('newsstand',g,0,0,0);}
   if(type==='barrier'){prop('barrier',g,0,0,0,0,1.0);const b=box(1.3,.22,.08,M(0xf97316,{roughness:.6}));b.position.set(0,.98,0);g.add(b);for(let i=0;i<3;i++){const s=box(.22,.22,.1,M(0xffffff,{roughness:.5}));s.position.set(-.45+i*.45,.98,0);g.add(s);}[-.55,.55].forEach(dx=>{const l=box(.05,.3,.05,M(0x333));l.position.set(dx,.83,0);g.add(l)});
     if(Math.random()<.5)prop('wetfloor',g,.9,0,.5,Math.random()*6.28,1.1);}
   if(type==='cellar'){const hole=box(1.3,.02,1.6,M(0x050505));hole.position.y=.005;g.add(hole);[-.68,.68].forEach(dx=>{const d=box(.08,1.0,1.6,M(0x6b7280,{metalness:.6}));d.position.set(dx,.5,0);d.rotation.z=dx>0?-.6:.6;g.add(d)});}
-  if(type==='scaffold'){const steel=M(0x3f6b4a,{roughness:.45,metalness:.7});const beam=box(1.5,.25,.3,steel);beam.position.y=1.08;g.add(beam);[-.7,.7].forEach(dx=>{const p=cyl(.045,.045,3.2,steel,8);p.position.set(dx,1.6,0);g.add(p);const foot=box(.3,.08,.3,M(0x8a8a8a,{roughness:.9}));foot.position.set(dx,.04,0);g.add(foot);});
-    const brace=cyl(.025,.025,2.4,steel,6);brace.rotation.z=Math.PI/2-.55;brace.position.y=2.1;g.add(brace);
-    const plank=box(1.5,.08,.5,pbr('concrete',1,.4,{color:0x7a6a55}));plank.position.y=3.1;g.add(plank);
-    const ply=box(1.5,.5,.03,M(0x2f6b3a,{roughness:.9}));ply.position.set(0,3.4,.25);g.add(ply);
-    prop('ladder',g,-.95,0,-.1,.2,1);prop('cementbag',g,.6,0,.35,Math.random()*6.28);if(Math.random()<.5)prop('cementbag',g,.5,.18,.3,Math.random()*6.28);}
+  if(type==='scaffold'){const steel=M(0x3f6b4a,{roughness:.45,metalness:.7});const beam=box(1.5,.25,.3,steel);beam.position.y=1.08;g.add(beam);[-.7,.7].forEach(dx=>{const p=cyl(.045,.045,1.1,steel,8);p.position.set(dx,.55,0);g.add(p);});
+    genProp('scaffold',g,0,0,0);prop('ladder',g,-.95,0,-.1,.2,1);prop('cementbag',g,.6,0,.35,Math.random()*6.28);}
   if(type==='leash'){o.people.push(person(g,-1.1,{still:true}));const dog=box(.35,.25,.5,M(0x6b4a2b));dog.position.set(.9,.2,0);g.add(dog);const dh=new THREE.Mesh(new THREE.SphereGeometry(.13,8,8),M(0x6b4a2b));dh.position.set(.9,.4,.25);g.add(dh);
     const line=new THREE.Mesh(new THREE.CylinderGeometry(.015,.015,2,6),M(0xdc2626));line.rotation.z=Math.PI/2;line.position.set(-.1,.9,0);g.add(line);}
   world.add(g);return o;
@@ -300,27 +300,9 @@ function makeItem(type,lane,z){
     const glow=new THREE.PointLight(0xff4d6d,1.5,2.5);g.add(glow);}
   world.add(g);return {g,type,lane,z,alive:true,...ITEM[type]};
 }
-function makeTaxi(x,z,dir){
-  const g=new THREE.Group();const yellow=M(0xf5c518,{roughness:.28,metalness:.15,envMapIntensity:1.3});
-  const glass=M(0x0d1420,{metalness:.9,roughness:.08,envMapIntensity:1.6});const chrome=M(0xd8d8d8,{metalness:1,roughness:.2});const black=M(0x151515,{roughness:.55});
-  // lower body with a slight hood/trunk rake, rounded cabin, glass band, chrome trim
-  const body=box(1.8,.62,4.1,yellow);body.position.y=.62;g.add(body);
-  const hood=box(1.7,.12,1.3,yellow);hood.position.set(0,.98,1.35);hood.rotation.x=-.06;g.add(hood);
-  const trunk=box(1.7,.12,.9,yellow);trunk.position.set(0,.98,-1.55);trunk.rotation.x=.06;g.add(trunk);
-  const cabin=box(1.6,.5,2.1,yellow);cabin.position.set(0,1.22,-.15);g.add(cabin);
-  const win=box(1.64,.36,2.14,glass);win.position.set(0,1.27,-.15);g.add(win);
-  const wsh=box(1.5,.36,.5,glass);wsh.position.set(0,1.22,.98);wsh.rotation.x=.55;g.add(wsh);
-  const rwsh=box(1.5,.34,.4,glass);rwsh.position.set(0,1.22,-1.26);rwsh.rotation.x=-.6;g.add(rwsh);
-  const skirt=box(1.84,.16,4.1,black);skirt.position.y=.37;g.add(skirt);
-  [[.86,1.95],[-.86,1.95]].forEach(([x,z])=>{const h=box(.3,.16,.08,M(0xffffff,{emissive:0xfff6d5,emissiveIntensity:2.5}));h.position.set(x*.9,.72,z+.1);g.add(h);const t=box(.3,.14,.08,M(0xff2222,{emissive:0xff1a1a,emissiveIntensity:1.8}));t.position.set(x*.9,.72,-z-.1);g.add(t);});
-  const grill=box(1.1,.2,.06,chrome);grill.position.set(0,.6,2.08);g.add(grill);
-  const bumperF=box(1.84,.18,.16,black);bumperF.position.set(0,.42,2.05);g.add(bumperF);const bumperR=box(1.84,.18,.16,black);bumperR.position.set(0,.42,-2.05);g.add(bumperR);
-  const roofSign=box(.7,.17,.28,M(0xfff7cc,{emissive:0xffe9a0,emissiveIntensity:1.2}));roofSign.position.set(0,1.56,-.1);g.add(roofSign);
-  const chk=new THREE.Mesh(new THREE.PlaneGeometry(3.6,.16),new THREE.MeshBasicMaterial({map:textTexture('■ □ ■ □ ■ □ ■ □ ■ □ ■ □ ■ □ ■ □',"#f5c518","#111",1024,48,40)}));chk.position.set(.905,.88,0);chk.rotation.y=Math.PI/2;g.add(chk);
-  const chk2=chk.clone();chk2.position.x=-.905;chk2.rotation.y=-Math.PI/2;g.add(chk2);
-  const door=new THREE.Mesh(new THREE.PlaneGeometry(1.2,.22),new THREE.MeshBasicMaterial({map:textTexture('NYC TAXI',"#f5c518","#111",512,96,64)}));door.position.set(.905,.62,.3);door.rotation.y=Math.PI/2;g.add(door);
-  const door2=door.clone();door2.position.x=-.905;door2.rotation.y=-Math.PI/2;g.add(door2);
-  [[-.9,1.3],[.9,1.3],[-.9,-1.3],[.9,-1.3]].forEach(([wx,wz])=>{const w=cyl(.33,.33,.24,M(0x111,{roughness:.9}),18);w.rotation.z=Math.PI/2;w.position.set(wx,.33,wz);g.add(w);const rim=cyl(.19,.19,.26,chrome,12);rim.rotation.z=Math.PI/2;rim.position.set(wx,.33,wz);g.add(rim);});
+function makeTaxi(x,z,dir,kind='taxi'){
+  const g=new THREE.Group();genProp(kind,g,0,0,0);
+  if(kind==='taxi'){const roofSign=box(.5,.12,.22,M(0xfff7cc,{emissive:0xffe9a0,emissiveIntensity:1.4}));roofSign.position.set(0,1.52,-.1);g.add(roofSign);}
   g.position.set(x,0,z);g.rotation.y=dir>0?0:Math.PI;world.add(g);return {g,speed:dir*(7+Math.random()*6)};
 }
 let difficulty=0;
@@ -340,7 +322,7 @@ function populate(c,grace=0){
     z-=6+Math.random()*3-Math.min(difficulty,2.2);
   }
   if(Math.random()<.7)c.taxis.push(makeTaxi(5.6+Math.random()*1.2,z0-Math.random()*c.depth,1));
-  if(Math.random()<.5)c.taxis.push(makeTaxi(9+Math.random()*1.5,z0-Math.random()*c.depth,-1));
+  if(Math.random()<.5)c.taxis.push(makeTaxi(9+Math.random()*1.5,z0-Math.random()*c.depth,-1,Math.random()<.22?'bus':'taxi'));
 }
 
 // ============ Chanel ============

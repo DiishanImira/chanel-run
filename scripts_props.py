@@ -43,7 +43,7 @@ for name in which:
         body=(f'--{boundary}\r\nContent-Disposition: form-data; name="content"; filename="{name}.png"\r\nContent-Type: image/png\r\n\r\n').encode()+data+f'\r\n--{boundary}--\r\n'.encode()
         fr=json.load(urllib.request.urlopen(urllib.request.Request("https://api.replicate.com/v1/files",data=body,headers={"Authorization":"Bearer "+tok,"Content-Type":f"multipart/form-data; boundary={boundary}","User-Agent":"chanel-run/1.0"}),timeout=120))
         url=fr['urls']['get']
-        r=post("https://api.replicate.com/v1/predictions",{"version":"895e514f953d39e8b5bfb859df9313481ad3fa3a8631e5c54c7e5c9c85a6aa9f","input":{"image":url,"steps":50,"guidance_scale":7.5,"octree_resolution":320,"max_facenum":14000,"generate_texture":True,"remove_background":True,"seed":7}})
+        r=post("https://api.replicate.com/v1/predictions",{"version":"895e514f953d39e8b5bfb859df9313481ad3fa3a8631e5c54c7e5c9c85a6aa9f","input":{"image":url,"steps":50,"guidance_scale":7.5,"octree_resolution":256,"max_facenum":14000,"generate_texture":True,"remove_background":True,"seed":7}})
         print(name,'hunyuan',r['id'],flush=True); r=wait(r['id'])
         if r['status']!='succeeded': print(name,'hunyuan failed',r.get('error'),flush=True); continue
         out=r['output']; u=out if isinstance(out,str) else (out.get('mesh') if isinstance(out,dict) else out[0])
