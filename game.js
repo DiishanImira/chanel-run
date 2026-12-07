@@ -55,12 +55,17 @@ function tex(name,{repeat=null,srgb=true}={}){
   if(repeat){t.wrapS=t.wrapT=THREE.RepeatWrapping;}
   T[name]=t;return t;
 }
-function texNew(name,rx,ry){const t=texLoader.load(`assets/tex/${name}.jpg`);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);return t;}
+// A view of a base texture with its own repeat. It shares the base's image Source, so the renderer uploads the image to the GPU once
+// however many materials use it (a fresh Texture per material used to mean a fresh 1k upload per material: ~400 of them per load).
+// version stays 0 (renderer ignores it) until the image has arrived.
+function loadBase(url,srgb){const t=texLoader.load(url,()=>{t.__loaded=true;t.__views.forEach(v=>{v.version=1;});t.__views.length=0;});if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.__views=[];return t;}
+function view(b,rx,ry){const t=new THREE.Texture();t.source=b.source;t.colorSpace=b.colorSpace;t.anisotropy=b.anisotropy;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);if(b.__loaded)t.version=1;else b.__views.push(t);return t;}
+const TB={};
+function texNew(name,rx,ry){const b=TB[name]||(TB[name]=loadBase(`assets/tex/${name}.jpg`,true));return view(b,rx,ry);}
 // physically based texture sets from Poly Haven (CC0): colour + normal + ARM (ambient occlusion / roughness / metal)
 const PB={};
-function pbrTex(set,kind,srgb){const k=set+kind;if(PB[k])return PB[k];const t=texLoader.load(`assets/pbr/${set}_${kind}.jpg`,()=>{t.__loaded=true;t.__clones.forEach(c=>{c.image=t.image;c.needsUpdate=true;});t.__clones.length=0;});if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.__clones=[];PB[k]=t;return t;}
-// per-material copy with its own repeat; before the image arrives we hand out an empty Texture (version 0, so the renderer ignores it) and fill it on load
-function pbrClone(set,kind,srgb,rx,ry){const b=pbrTex(set,kind,srgb);let t;if(b.__loaded){t=b.clone();}else{t=new THREE.Texture();t.colorSpace=b.colorSpace;t.anisotropy=b.anisotropy;t.wrapS=t.wrapT=THREE.RepeatWrapping;b.__clones.push(t);}t.repeat.set(rx,ry);return t;}
+function pbrTex(set,kind,srgb){const k=set+kind;return PB[k]||(PB[k]=loadBase(`assets/pbr/${set}_${kind}.jpg`,srgb));}
+function pbrClone(set,kind,srgb,rx,ry){return view(pbrTex(set,kind,srgb),rx,ry);}
 function pbr(set,rx,ry,o={}){
   const mk=(kind,srgb)=>pbrClone(set,kind,srgb,rx,ry);
   const arm=mk('arm',false);arm.channel=0; // aoMap reads uv channel 1 by default; our planes only have uv0
@@ -71,11 +76,16 @@ const UPPERS=['upper_limestone','upper_glass','upper_brick','upper_deco','upper_
 const M=(c,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:.85,metalness:.05,...o});
 const box=(w,h,d,mat)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.castShadow=true;m.receiveShadow=true;return m};
 const cyl=(rt,rb,h,mat,seg=12)=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),mat);m.castShadow=true;return m};
+const TXT={};
 function textTexture(txt,bg,fg,w=512,h=128,size=64,font='bold {s}px Helvetica,Arial'){
+  const key=[txt,bg,fg,w,h,size,font].join('|');if(TXT[key])return TXT[key];
   const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');
   x.fillStyle=bg;x.fillRect(0,0,w,h);x.fillStyle=fg;x.font=font.replace('{s}',size);x.textAlign='center';x.textBaseline='middle';x.fillText(txt,w/2,h/2);
-  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;TXT[key]=t;return t;
 }
+// free a recycled chunk's own geometry + materials (textures are all shared and stay; loaded models are marked shared and stay)
+const markShared=root=>root.traverse(o=>{if(o.isMesh){o.geometry.userData.shared=true;(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{m.userData.shared=true;});}});
+function disposeTree(root){root.traverse(o=>{if(!o.isMesh)return;if(o.isSkinnedMesh)o.skeleton.dispose();if(!o.geometry.userData.shared)o.geometry.dispose();(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{if(!m.userData.shared)m.dispose();});});}
 function groundPlane(w,d,set,tile,o={}){const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),pbr(set,w/tile,d/tile,o));m.rotation.x=-Math.PI/2;m.receiveShadow=true;return m;}
 
 // ============ 3D props (Poly Haven photoscans, CC0) ============
@@ -89,7 +99,7 @@ for(const name in PROP_SPEC){
   PROPS[name]={obj:null,waiters:[]};
   gltf.load(`assets/props/${name}.glb`,g=>{
     const o=g.scene;o.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true;if(m.material){m.material.envMapIntensity=.8;}}});
-    PROPS[name].obj=o;PROPS[name].waiters.forEach(fn=>fn(o));PROPS[name].waiters.length=0;
+    markShared(o);PROPS[name].obj=o;PROPS[name].waiters.forEach(fn=>fn(o));PROPS[name].waiters.length=0;
   },undefined,e=>console.warn('prop failed',name,e));
 }
 // place a prop; attaches immediately if loaded, otherwise when it arrives
@@ -241,7 +251,7 @@ const SKINS=[0x8d5524,0xc68642,0xe0ac69,0xf1c27d,0x5c3a21,0x3b2a1a,0xd9a37a];
 const TOPS=[0x1e3a8a,0x374151,0x7c2d12,0x111827,0xb91c1c,0xf3f4f6,0x0f766e,0xca8a04,0x6d28d9];
 // rigged pedestrians (Adobe Mixamo characters, walk cycle baked in; converted with convert.html)
 const PEOPLE=['remy','megan','louise','james','kate','leonard'];const RIG=[];
-PEOPLE.forEach(n=>gltf.load(`assets/people/${n}.glb`,g=>{g.scene.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=false;if(o.material){o.material.envMapIntensity=.6;o.material.roughness=.85;}}});RIG.push({scene:g.scene,clip:g.animations[0]});},undefined,e=>console.warn('person failed',n,e)));
+PEOPLE.forEach(n=>gltf.load(`assets/people/${n}.glb`,g=>{g.scene.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=false;if(o.material){o.material.envMapIntensity=.6;o.material.roughness=.85;}}});markShared(g.scene);RIG.push({scene:g.scene,clip:g.animations[0]});},undefined,e=>console.warn('person failed',n,e)));
 function person(g,dx,opts={}){
   if(!RIG.length)return personBlocky(g,dx,opts);
   const r=RIG[Math.floor(Math.random()*RIG.length)];const p=skinClone(r.scene);p.position.x=dx;p.rotation.y=Math.PI;
@@ -295,9 +305,8 @@ function makeItem(type,lane,z){
     const crust=new THREE.Mesh(new THREE.TorusGeometry(.3,.05,8,16,Math.PI),M(0xc97d3b));crust.rotation.x=-.6;crust.rotation.z=Math.PI;crust.position.set(0,-.35,.03);g.add(crust);
     const tip=new THREE.Mesh(new THREE.ConeGeometry(.17,.42,3),M(0xf6c453));tip.rotation.x=Math.PI/2+.6;tip.position.set(0,-.05,.3);g.add(tip);
     for(let i=0;i<4;i++){const pep=cyl(.06,.06,.02,M(0xb91c1c),10);pep.rotation.x=-.6+Math.PI/2;pep.position.set(-.12+(i%2)*.24,-.2+Math.floor(i/2)*.2,.08);g.add(pep);}}
-  if(type==='heels'){[-.22,.22].forEach(dx=>{const sole=box(.16,.05,.5,M(0xdc2626,{roughness:.3}));sole.position.set(dx,0,0);g.add(sole);const upper=box(.16,.2,.22,M(0x111111,{roughness:.25,metalness:.2}));upper.position.set(dx,.12,-.1);g.add(upper);
-      const heel=box(.05,.4,.05,M(0x111111));heel.position.set(dx,-.18,-.22);g.add(heel);const back=box(.16,.3,.05,M(0x111111));back.position.set(dx,.15,-.24);g.add(back);});
-    const glow=new THREE.PointLight(0xff4d6d,1.5,2.5);g.add(glow);}
+  if(type==='heels'){[-.22,.22].forEach(dx=>{const sole=box(.16,.05,.5,M(0xdc2626,{roughness:.3,emissive:0xff2a4d,emissiveIntensity:1.6}));sole.position.set(dx,0,0);g.add(sole);const upper=box(.16,.2,.22,M(0x111111,{roughness:.25,metalness:.2}));upper.position.set(dx,.12,-.1);g.add(upper);
+      const heel=box(.05,.4,.05,M(0x111111));heel.position.set(dx,-.18,-.22);g.add(heel);const back=box(.16,.3,.05,M(0x111111));back.position.set(dx,.15,-.24);g.add(back);});}
   world.add(g);return {g,type,lane,z,alive:true,...ITEM[type]};
 }
 function makeTaxi(x,z,dir,kind='taxi'){
@@ -401,11 +410,16 @@ addEventListener('touchend',e=>{const t=e.changedTouches[0];const dx=t.clientX-t
 let mx=0,my=0,md=false;addEventListener('mousedown',e=>{md=true;mx=e.clientX;my=e.clientY});
 addEventListener('mouseup',e=>{if(!md)return;md=false;const dx=e.clientX-mx,dy=e.clientY-my;if(Math.hypot(dx,dy)<24)return;if(Math.abs(dx)>Math.abs(dy))act(dx>0?'right':'left');else act(dy<0?'jump':'duck');});
 
-function resetWorld(){
-  while(world.children.length)world.remove(world.children[0]);
+let worldFresh=false;
+function buildWorld(){
+  while(world.children.length){const c=world.children[0];world.remove(c);disposeTree(c);}
   chunks.length=0;chunkIndex=0;difficulty=0;rngStore=Math.floor(Math.random()*STORES.length);
-  Object.assign(state,{running:true,crashing:0,lane:1,x:0,y:0,vy:0,z:0,speed:9,duck:0,score:0,passed:0,items:0,streets:0,t:0,espresso:0,pizza:0,heels:0,lastStep:0,street:36});
   makeChunk(6,true);for(let i=1;i<CHUNKS_AHEAD;i++)makeChunk(6-i*CHUNK,false,i===1?12:0);
+  worldFresh=true;
+}
+function resetWorld(){
+  if(!worldFresh)buildWorld();worldFresh=false; // the first run reuses the world that was built and warmed up behind the start screen
+  Object.assign(state,{running:true,crashing:0,lane:1,x:0,y:0,vy:0,z:0,speed:9,duck:0,score:0,passed:0,items:0,streets:0,t:0,espresso:0,pizza:0,heels:0,lastStep:0,street:36});
   player.position.set(0,0,0);player.rotation.set(0,0,0);if(avatar){avatar.rotation.set(0,0,0);avatar.position.set(0,0,0);}
   hair.off.set(0,0,0);hair.vel.set(0,0,0);prevPos.set(0,0,0);prevVel.set(0,0,0);
   $('hud').classList.remove('hidden');
@@ -432,7 +446,7 @@ function finish(){
   $('overBest').textContent=`Best: W ${bestStreet}${suffix(bestStreet)} St · ${best.toLocaleString()} pts`;
   $('over').classList.remove('hidden');
 }
-$('startBtn').onclick=()=>{audio();$('start').classList.add('hidden');resetWorld();};
+$('startBtn').onclick=()=>{if(!ready)return;audio();$('start').classList.add('hidden');resetWorld();};
 $('againBtn').onclick=()=>{audio();$('over').classList.add('hidden');resetWorld();};
 
 // ============ loop ============
@@ -459,7 +473,7 @@ function tick(){
     } else if(avatar){avatar.rotation.x=ducking?-0.95:-0.14;avatar.position.y=(ducking?-0.38:0)+Math.abs(Math.sin(ph))*.045;avatar.rotation.z=(targetX-state.x)*.15;
       const vel=new THREE.Vector3(state.x,state.y,state.z).sub(prevPos).multiplyScalar(1/Math.max(dt,1e-3));prevPos.set(state.x,state.y,state.z);updateHair(dt,vel,ph,ducking);}
     // recycle / spawn chunks
-    while(chunks.length&&chunks[0].z-CHUNK>state.z+10){const c=chunks.shift();world.remove(c.g);[...c.obstacles,...c.items,...c.taxis,...c.cross].forEach(o=>world.remove(o.g));}
+    while(chunks.length&&chunks[0].z-CHUNK>state.z+10){const c=chunks.shift();[c,...c.obstacles,...c.items,...c.taxis,...c.cross].forEach(o=>{world.remove(o.g);disposeTree(o.g);});}
     while(chunks.length<CHUNKS_AHEAD){const last=chunks[chunks.length-1];makeChunk(last.z-CHUNK,false);}
     for(const c of chunks){
       // intersections: street counter + cross traffic
@@ -482,7 +496,7 @@ function tick(){
       }
       for(const it of c.items){
         if(!it.alive)continue;it.g.rotation.y+=dt*3;it.g.position.y=1.1+Math.sin(state.t*4+it.z)*.08;
-        if(it.lane===state.lane&&Math.abs(it.z-state.z)<.75&&state.y<1.5){it.alive=false;world.remove(it.g);state.items++;state[it.type]++;state.score+=it.pts;blip(it.type==='heels'?1320:it.type==='pizza'?990:880,.12,'sine',.14);}
+        if(it.lane===state.lane&&Math.abs(it.z-state.z)<.75&&state.y<1.5){it.alive=false;world.remove(it.g);disposeTree(it.g);state.items++;state[it.type]++;state.score+=it.pts;blip(it.type==='heels'?1320:it.type==='pizza'?990:880,.12,'sine',.14);}
       }
       for(const t of c.taxis){t.g.position.z+=t.speed*dt;}
     }
@@ -509,6 +523,16 @@ function tick(){
   sky.position.z=state.z-140;floor.position.z=state.z-120;
   composer.render();
 }
-makeChunk(6,true);for(let i=1;i<CHUNKS_AHEAD;i++)makeChunk(6-i*CHUNK,false,i===1?12:0);
+// ============ loading gate ============
+// Everything is requested up front; the world is built once it has all arrived (so pedestrians are the rigged ones and nothing pops in),
+// rendered for a few frames behind the start screen to compile shaders and upload textures, and only then does the button wake up.
+let ready=false;const startBtn=$('startBtn'),startLabel=startBtn.textContent;startBtn.disabled=true;startBtn.style.opacity=.55;startBtn.textContent='Loading…';
+['sidewalk','granite','asphalt','limestone'].forEach(set=>{pbrTex(set,'diff',true);pbrTex(set,'nor',false);pbrTex(set,'arm',false);});
+STORES.forEach(n=>tex(n));UPPERS.forEach(n=>texNew(n,1,1));
+THREE.DefaultLoadingManager.onProgress=(url,done,total)=>{if(!ready)startBtn.textContent=`Loading… ${Math.round(done/total*100)}%`;};
+THREE.DefaultLoadingManager.onLoad=()=>{
+  if(ready||worldFresh)return;buildWorld();
+  let frames=0;(function warm(){if(++frames<4)return requestAnimationFrame(warm);ready=true;startBtn.disabled=false;startBtn.style.opacity=1;startBtn.textContent=startLabel;})();
+};
 camera.position.set(0,2.5,5.5);
 tick();
