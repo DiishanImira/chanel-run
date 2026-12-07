@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
 import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
+import {clone as skinClone} from 'three/addons/utils/SkeletonUtils.js';
 import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
 import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -27,20 +28,20 @@ const scene=new THREE.Scene();window.__scene=scene;
 const SKY=0xc9d9ea;scene.background=new THREE.Color(SKY);scene.fog=new THREE.Fog(0xd3dde8,38,150);
 const camera=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,.1,300);
 // lights: HDRI sky for reflections/ambient, warm low sun for long shadows, hemisphere for the shaded side
-const hemi=new THREE.HemisphereLight(0xcfe0f5,0x5a5248,.55);scene.add(hemi);
+const hemi=new THREE.HemisphereLight(0xcfe0f5,0x5a5248,.85);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xffe2bd,2.4);sun.position.set(10,22,8);sun.castShadow=true;
 sun.shadow.mapSize.set(HI?2048:1024,HI?2048:1024);sun.shadow.camera.left=-16;sun.shadow.camera.right=16;sun.shadow.camera.top=26;sun.shadow.camera.bottom=-44;sun.shadow.camera.far=90;sun.shadow.bias=-0.0004;sun.shadow.normalBias=.03;sun.shadow.radius=HI?3:2;
 scene.add(sun);scene.add(sun.target);
 const fill=new THREE.PointLight(0xffe8d0,6,9,2);scene.add(fill); // keeps Chanel readable against the sun
 new RGBELoader().load('assets/env/wide_street_01_1k.hdr',hdr=>{
-  const pm=new THREE.PMREMGenerator(renderer);const env=pm.fromEquirectangular(hdr).texture;scene.environment=env;scene.environmentIntensity=.55;hdr.dispose();pm.dispose();
+  const pm=new THREE.PMREMGenerator(renderer);const env=pm.fromEquirectangular(hdr).texture;scene.environment=env;scene.environmentIntensity=.75;hdr.dispose();pm.dispose();
 });
 
 // ============ post-processing (HDR render target + bloom on lights/glass + tone mapping) ============
 const target=new THREE.WebGLRenderTarget(innerWidth,innerHeight,{type:THREE.HalfFloatType,samples:MOBILE?2:4});
 const composer=new EffectComposer(renderer,target);
 composer.addPass(new RenderPass(scene,camera));
-const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),MOBILE?.25:.3,.45,.9);composer.addPass(bloom);
+const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),MOBILE?.25:.3,.45,1.0);composer.addPass(bloom);
 composer.addPass(new OutputPass());
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);composer.setSize(innerWidth,innerHeight);});
 
@@ -155,7 +156,8 @@ function furniture(g,z0,depth,streetNo){
     if(r<.26){ // tree in pit with iron guard
       const pit=box(1,.1,1,M(0x3b2a1a));pit.position.set(2.45,.05,z);g.add(pit);
       const trunk=cyl(.07,.1,3.4,M(0x4a3522,{roughness:1}));trunk.position.set(2.45,1.7,z);g.add(trunk);
-      const crown=new THREE.Mesh(new THREE.SphereGeometry(.85+Math.random()*.3,10,8),M(0x3f7a3a,{roughness:1}));crown.position.set(2.45,4.1,z);crown.scale.y=1.25;crown.castShadow=true;g.add(crown);
+      const leaf=M([0x3c6b2c,0x4a7a33,0x33602a][Math.floor(Math.random()*3)],{roughness:1,flatShading:true});
+      for(let k=0;k<5;k++){const r=.55+Math.random()*.45;const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(r,1),leaf);crown.position.set(2.45+(Math.random()-.5)*1.1,3.6+Math.random()*1.3,z+(Math.random()-.5)*1.1);crown.rotation.set(Math.random()*3,Math.random()*3,0);crown.castShadow=true;g.add(crown);}
       [[-.5,-.5],[.5,-.5],[-.5,.5],[.5,.5]].forEach(([dx,dz])=>{const p=box(.04,.5,.04,M(0x222));p.position.set(2.45+dx,.25,z+dz);g.add(p)});
     } else if(r<.46){ // cast-iron street lamp (Poly Haven) with a warm bulb that blooms
       prop('lamp',g,2.5,0,z,0,1.25);
@@ -174,7 +176,7 @@ function intersection(g,z0,streetNo){
   // cross street spanning full width, crosswalk across the sidewalk line, traffic lights, street sign
   const road=groundPlane(60,XGAP,'asphalt',5,{color:0xcfcfcf});road.position.set(0,-.01,z0-XGAP/2);g.add(road);
   const bw=groundPlane(1.6,XGAP,'sidewalk',3.2);bw.position.set(-3.6,0,z0-XGAP/2);g.add(bw);
-  const paint=M(0xcfcfcf,{roughness:.7});
+  const paint=M(0xa9a9a9,{roughness:.75});
   for(let i=-2;i<=2;i++){const s=box(.7,.012,XGAP-1.5,paint);s.position.set(i*1.2,.001,z0-XGAP/2);g.add(s);}
   for(const zz of [z0+.05,z0-XGAP-.05]){const line=box(6,.012,.25,paint);line.position.set(0,.001,zz);g.add(line);}
   // light pole on the near corner
@@ -233,7 +235,18 @@ const OB={
 };
 const SKINS=[0x8d5524,0xc68642,0xe0ac69,0xf1c27d,0x5c3a21,0x3b2a1a,0xd9a37a];
 const TOPS=[0x1e3a8a,0x374151,0x7c2d12,0x111827,0xb91c1c,0xf3f4f6,0x0f766e,0xca8a04,0x6d28d9];
+// rigged pedestrians (Adobe Mixamo characters, walk cycle baked in; converted with convert.html)
+const PEOPLE=['remy','megan','louise','james','kate','leonard'];const RIG=[];
+PEOPLE.forEach(n=>gltf.load(`assets/people/${n}.glb`,g=>{g.scene.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=false;if(o.material){o.material.envMapIntensity=.6;o.material.roughness=.85;}}});RIG.push({scene:g.scene,clip:g.animations[0]});},undefined,e=>console.warn('person failed',n,e)));
 function person(g,dx,opts={}){
+  if(!RIG.length)return personBlocky(g,dx,opts);
+  const r=RIG[Math.floor(Math.random()*RIG.length)];const p=skinClone(r.scene);p.position.x=dx;p.rotation.y=Math.PI;
+  const mixer=new THREE.AnimationMixer(p);const a=mixer.clipAction(r.clip);a.play();a.time=Math.random()*r.clip.duration;
+  if(opts.still){a.timeScale=.12;}else a.timeScale=opts.speed?opts.speed/1.35:1;
+  if(opts.phone)p.rotation.y+=(Math.random()-.5)*1.2;
+  g.add(p);return {p,rig:true,phase:0,update:dt=>mixer.update(dt)};
+}
+function personBlocky(g,dx,opts={}){
   const skin=M(SKINS[Math.floor(Math.random()*SKINS.length)]);const topM=M(TOPS[Math.floor(Math.random()*TOPS.length)]);
   const p=new THREE.Group();p.position.x=dx;
   const torso=box(.46,.62,.26,topM);torso.position.y=1.12;p.add(torso);
@@ -247,16 +260,17 @@ function person(g,dx,opts={}){
   const aR=box(.11,.55,.12,topM);aR.geometry.translate(0,-.27,0);aR.position.set(.3,1.4,0);p.add(aR);
   if(opts.bag||Math.random()<.35){const bag=box(.26,.3,.1,M([0xf5f5f0,0x111,0x7ac7e8,0xe0b0c0][Math.floor(Math.random()*4)]));bag.position.set(.38,.75,0);p.add(bag);}
   if(opts.phone){aR.rotation.x=-1.9;const ph=box(.08,.14,.02,M(0x111));ph.position.set(.3,1.5,.25);p.add(ph);}
-  g.add(p);return {p,lL,lR,aL,aR,phase:Math.random()*6};
+  const ph=Math.random()*6;const sw=opts.still?0:.7;
+  g.add(p);return {p,lL,lR,aL,aR,phase:ph,update:dt=>{const w=state.t*6+ph;lL.rotation.x=Math.sin(w)*sw;lR.rotation.x=-Math.sin(w)*sw;aL.rotation.x=-Math.sin(w)*sw*.8;aR.rotation.x=Math.sin(w)*sw*.8;}};
 }
 function makeObstacle(type,lane,z){
   const g=new THREE.Group();g.position.set(LANES[lane],0,z);
   const o={g,type,lane,z,alive:true,kind:OB[type].kind,h:OB[type].h||1.8,reason:OB[type].reason,people:[],vz:0};
-  if(type==='walker'){o.people.push(person(g,0,{bag:true}));o.vz=2.2+Math.random()*1.4;}
-  if(type==='oncoming'){o.people.push(person(g,0));o.vz=-(2.5+Math.random()*1.5);g.rotation.y=Math.PI;}
-  if(type==='phone'){o.people.push(person(g,0,{phone:true}));}
-  if(type==='tourists'){o.people.push(person(g,-.55),person(g,0),person(g,.55));const map=box(.6,.4,.02,M(0xfef3c7));map.position.set(0,1.25,.3);g.add(map);}
-  if(type==='cart'){prop('coffeecart',g,0,0,0,Math.PI/2,1.0);const um=new THREE.Mesh(new THREE.ConeGeometry(1.15,.5,8),M(0xf59e0b,{roughness:.9}));um.position.y=2.3;um.castShadow=true;g.add(um);const pole=cyl(.025,.025,1.2,M(0x9a9a9a,{metalness:.8,roughness:.3}));pole.position.y=1.6;g.add(pole);
+  if(type==='walker'){o.vz=2.2+Math.random()*1.4;o.people.push(person(g,0,{bag:true,speed:o.vz}));}
+  if(type==='oncoming'){o.vz=-(2.5+Math.random()*1.5);o.people.push(person(g,0,{speed:-o.vz}));g.rotation.y=Math.PI;}
+  if(type==='phone'){o.people.push(person(g,0,{phone:true,still:true}));}
+  if(type==='tourists'){o.people.push(person(g,-.55,{still:true}),person(g,0,{still:true}),person(g,.55,{still:true}));const map=box(.6,.4,.02,M(0xfef3c7));map.position.set(0,1.25,.3);g.add(map);}
+  if(type==='cart'){prop('coffeecart',g,0,0,0,Math.PI/2,1.0);const um=new THREE.Mesh(new THREE.ConeGeometry(.95,.42,10),M(0xe0901a,{roughness:.95}));um.position.y=2.3;um.castShadow=true;g.add(um);const pole=cyl(.025,.025,1.2,M(0x9a9a9a,{metalness:.8,roughness:.3}));pole.position.y=1.6;g.add(pole);
     const s=new THREE.Mesh(new THREE.PlaneGeometry(1,.3),new THREE.MeshBasicMaterial({map:textTexture('HALAL',"#f59e0b","#111",256,80,56)}));s.position.set(0,1.45,.4);g.add(s);}
   if(type==='newsstand'){const b=box(1.4,2.1,1.2,M(0x2f6b3a));b.position.y=1.05;g.add(b);const r=box(1.6,.1,1.4,M(0x1f4d28));r.position.y=2.15;g.add(r);
     const s=new THREE.Mesh(new THREE.PlaneGeometry(1.2,.35),new THREE.MeshBasicMaterial({map:textTexture('NEWS · LOTTO',"#ffd400","#111",512,128,64)}));s.position.set(0,1.85,.61);g.add(s);}
@@ -268,7 +282,7 @@ function makeObstacle(type,lane,z){
     const plank=box(1.5,.08,.5,pbr('concrete',1,.4,{color:0x7a6a55}));plank.position.y=3.1;g.add(plank);
     const ply=box(1.5,.5,.03,M(0x2f6b3a,{roughness:.9}));ply.position.set(0,3.4,.25);g.add(ply);
     prop('ladder',g,-.95,0,-.1,.2,1);prop('cementbag',g,.6,0,.35,Math.random()*6.28);if(Math.random()<.5)prop('cementbag',g,.5,.18,.3,Math.random()*6.28);}
-  if(type==='leash'){o.people.push(person(g,-1.1));const dog=box(.35,.25,.5,M(0x6b4a2b));dog.position.set(.9,.2,0);g.add(dog);const dh=new THREE.Mesh(new THREE.SphereGeometry(.13,8,8),M(0x6b4a2b));dh.position.set(.9,.4,.25);g.add(dh);
+  if(type==='leash'){o.people.push(person(g,-1.1,{still:true}));const dog=box(.35,.25,.5,M(0x6b4a2b));dog.position.set(.9,.2,0);g.add(dog);const dh=new THREE.Mesh(new THREE.SphereGeometry(.13,8,8),M(0x6b4a2b));dh.position.set(.9,.4,.25);g.add(dh);
     const line=new THREE.Mesh(new THREE.CylinderGeometry(.015,.015,2,6),M(0xdc2626));line.rotation.z=Math.PI/2;line.position.set(-.1,.9,0);g.add(line);}
   world.add(g);return o;
 }
@@ -416,7 +430,7 @@ function resetWorld(){
 }
 let crashReason='';
 function crash(reason){
-  if(state.crashing)return;state.crashing=1e-4;crashReason=reason;thud();if(rigged)play('stumble',{loop:false,clamp:true,fade:.05});
+  if(state.crashing||Q.has('god'))return;state.crashing=1e-4;crashReason=reason;thud();if(rigged)play('stumble',{loop:false,clamp:true,fade:.05});
   hair.vel.add(new THREE.Vector3(0,2.5,-4));
 }
 function crossingZ(k){return k<=0?0:6-(4*k-3)*CHUNK-XGAP/2;} // z of the k-th cross street (37th = 1)
@@ -476,7 +490,7 @@ function tick(){
       for(const o of c.obstacles){
         if(!o.alive)continue;
         if(o.vz){o.z-=o.vz*dt;o.g.position.z=o.z;}
-        for(const pp of o.people){if(o.vz||o.type==='tourists'){const w=state.t*6+pp.phase;const amp=o.vz?.7:.0;pp.lL.rotation.x=Math.sin(w)*amp;pp.lR.rotation.x=-Math.sin(w)*amp;pp.aL.rotation.x=-Math.sin(w)*amp*.8;pp.aR.rotation.x=Math.sin(w)*amp*.8;}}
+        if(Math.abs(o.z-state.z)<60)for(const pp of o.people)pp.update(dt);
         const dz=o.z-state.z;
         if(o.lane===state.lane&&Math.abs(dz)<.6){
           let hit=true;if(o.kind==='jump'&&state.y>o.h)hit=false;if(o.kind==='duck'&&ducking)hit=false;
